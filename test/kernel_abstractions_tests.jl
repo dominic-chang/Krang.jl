@@ -109,6 +109,61 @@ const ka_metal_loaded =
         end
     end
 
+    @testset "emission_coordinates! matches the serial fill" begin
+        slow = Krang.SlowLightIntensityCamera(met, θo, αmin, αmax, βmin, βmax, res)
+        fast = Krang.IntensityCamera(met, θo, αmin, αmax, βmin, βmax, res)
+        τ = 1.0
+
+        want = Array{Float64}(undef, 4, res, res)
+        Krang.emission_coordinates!(want, slow, τ)      # serial method in src/
+        got = similar(want)
+        # A plain `Array` would pick the serial method, so the backend is explicit here.
+        @test Krang.emission_coordinates!(got, slow, τ, CPU()) === got
+        @test got == want
+
+        wantf = Array{Float64}(undef, 3, res, res)
+        Krang.emission_coordinates_fast_light!(wantf, fast, τ)
+        gotf = similar(wantf)
+        @test Krang.emission_coordinates_fast_light!(gotf, fast, τ, CPU()) === gotf
+        @test gotf == wantf
+
+        # A per-pixel τ must agree with filling one scalar τ at a time.
+        τs = fill(τ, res, res)
+        gotv = similar(want)
+        Krang.emission_coordinates!(gotv, slow, τs, CPU())
+        @test gotv == want
+
+        # Shape checks must fire rather than launching a mismatched kernel.
+        @test_throws DimensionMismatch Krang.emission_coordinates!(
+            Array{Float64}(undef, 3, res, res),
+            slow,
+            τ,
+            CPU(),
+        )
+        @test_throws DimensionMismatch Krang.emission_coordinates!(
+            Array{Float64}(undef, 4, res + 1, res),
+            slow,
+            τ,
+            CPU(),
+        )
+        @test_throws DimensionMismatch Krang.emission_coordinates!(
+            got,
+            slow,
+            fill(τ, res + 1, res),
+            CPU(),
+        )
+    end
+
+    # Neither emission kernel finishes compiling on Metal -- not even the fast-light one,
+    # which was the expectation. See the extension's docstring.
+    @testset "emission_coordinates! on $name" for (name, Mat, T, atol) in backends
+        if name == "CPU"
+            @test true  # covered by the testset above
+        else
+            @test_broken false  # emission kernels hang the Metal compiler
+        end
+    end
+
     @testset "render! matches render" begin
         camera = Krang.IntensityCamera(met, θo, αmin, αmax, βmin, βmax, res)
         scene = Krang.Scene((

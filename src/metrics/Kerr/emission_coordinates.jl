@@ -6,8 +6,18 @@ export emission_radius,
     emission_inclination,
     emission_coordinates_fast_light,
     emission_coordinates,
-    emission_coordinates!
+    emission_coordinates!,
+    emission_coordinates_fast_light!
 
+"""
+    emission_coordinates!(coordinates::Array{T,3}, camera::AbstractCamera, τ::T) where {T}
+
+Fill `coordinates[1:4, i, j]` with the emission `(t, r, θ, ϕ)` of each pixel at Mino time `τ`.
+The `νr`/`νθ` signs and the success flag of [`emission_coordinates`](@ref) are dropped; a ray
+with no emission point at `τ` leaves the documented all-zero sentinel behind.
+
+A `KernelAbstractions` method taking a backend is available from `KrangKernelAbstractionsExt`.
+"""
 function emission_coordinates!(
     coordinates::Array{T,3},
     camera::AbstractCamera,
@@ -15,6 +25,23 @@ function emission_coordinates!(
 ) where {T}
     for I in CartesianIndices(camera.screen.pixels)
         coordinates[:, I] .= emission_coordinates(camera.screen.pixels[I], τ)[1:4]
+    end
+end
+
+"""
+    emission_coordinates_fast_light!(coordinates::Array{T,3}, camera::AbstractCamera, τ::T) where {T}
+
+Fast-light counterpart of [`emission_coordinates!`](@ref): fills `coordinates[1:3, i, j]` with
+`(r, θ, ϕ)`. No coordinate time, so this works off an [`IntensityCamera`](@ref) cache.
+"""
+function emission_coordinates_fast_light!(
+    coordinates::Array{T,3},
+    camera::AbstractCamera,
+    τ::T,
+) where {T}
+    for I in CartesianIndices(camera.screen.pixels)
+        coordinates[:, I] .=
+            emission_coordinates_fast_light(camera.screen.pixels[I], τ)[1:3]
     end
 end
 

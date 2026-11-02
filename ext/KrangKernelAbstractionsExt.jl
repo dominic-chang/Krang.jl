@@ -121,6 +121,27 @@ function Krang.IntensityScreen(
     )
 end
 
+"""
+    IntensityCamera(met::Kerr{T}, θo, αmin, αmax, βmin, βmax, res, A) where {T}
+
+Camera whose screen is built by the kernel above and left in `A`-typed arrays, so a render can
+run on that device without the screen ever touching host memory.
+"""
+Krang.IntensityCamera(
+    met::Krang.Kerr{T},
+    θo,
+    αmin,
+    αmax,
+    βmin,
+    βmax,
+    res::Int,
+    A,
+) where {T} = Krang.IntensityCamera(
+    met,
+    Krang.IntensityScreen(met, αmin, αmax, βmin, βmax, θo, res, A),
+    T(θo),
+)
+
 @kernel function _fill_slow_light_screen!(
     α,
     β,
@@ -267,6 +288,121 @@ function Krang.SlowLightIntensityScreen(
         λm,
     )
 end
+
+
+##----------------------------------------------------------------------------------------
+# Emission coordinates
+##----------------------------------------------------------------------------------------
+
+# Both emission kernels are CPU-only in practice: neither finishes compiling on Metal (still
+# running after 15 min at `res = 4`), including the fast-light one. `emission_coordinates`
+# inlines `emission_inclination`, `emission_radius` and the angular integrals into a single
+# kernel, which is far more code than the screen-fill kernels that do compile -- the same wall
+# `metal_hang.jl` documents. They are correct and threaded on `CPU()`.
+#
+# `τ` may be one Mino time for the whole screen or one per pixel. Per-pixel is the common case,
+# since the usable range of `τ` is bounded by each ray's own `total_mino_time`.
+@inline _τ_at(τ::Number, i, j) = τ
+@inline _τ_at(τ::AbstractMatrix, i, j) = @inbounds τ[i, j]
+
+@kernel function _emission_coordinates!(coords, pixels, τ)
+    i, j = @index(Global, NTuple)
+    @inbounds begin
+        c = Krang.emission_coordinates(pixels[i, j], _τ_at(τ, i, j))
+        coords[1, i, j] = c[1]
+        coords[2, i, j] = c[2]
+        coords[3, i, j] = c[3]
+        coords[4, i, j] = c[4]
+    end
+end
+
+@kernel function _emission_coordinates_fast_light!(coords, pixels, τ)
+    i, j = @index(Global, NTuple)
+    @inbounds begin
+        c = Krang.emission_coordinates_fast_light(pixels[i, j], _τ_at(τ, i, j))
+        coords[1, i, j] = c[1]
+        coords[2, i, j] = c[2]
+        coords[3, i, j] = c[3]
+    end
+end
+
+function _launch_emission!(kernel, ncoord, coords, camera, τ, backend)
+    pixels = camera.screen.pixels
+    size(coords, 1) >= ncoord || throw(
+        DimensionMismatch("coords needs $ncoord leading slots, got $(size(coords, 1))"),
+    )
+    (size(coords, 2), size(coords, 3)) == size(pixels) || throw(
+        DimensionMismatch("coords is $(size(coords)) but the screen is $(size(pixels))"),
+    )
+    τ isa Number ||
+        size(τ) == size(pixels) ||
+        throw(DimensionMismatch("τ is $(size(τ)) but the screen is $(size(pixels))"))
+
+    kernel(backend)(
+        coords,
+        adapt(backend, pixels),
+        adapt(backend, τ);
+        ndrange = size(pixels),
+    )
+    KA.synchronize(backend)
+    return coords
+end
+
+"""
+    emission_coordinates!(coords, camera::AbstractCamera, τ[, backend])
+
+Fill `coords[1:4, i, j]` with the emission `(t, r, θ, ϕ)` of every pixel, with one thread per
+pixel. `τ` is either a single Mino time or one per pixel.
+
+Without `backend` the backend is taken from `coords`. Note that a plain `Array` dispatches to
+the serial method in `src/` instead, which is more specific -- pass `CPU()` explicitly to run
+the threaded kernel over host memory.
+
+Needs the slow-light cache, so `camera` must be a `SlowLightIntensityCamera`; see
+[`emission_coordinates_fast_light!`](@ref) otherwise.
+
+!!! warning "Metal"
+    This kernel does not finish compiling on Metal, and neither does the fast-light variant.
+    Use `CPU()`.
+"""
+Krang.emission_coordinates!(
+    coords::AbstractArray{<:Any,3},
+    camera::Krang.AbstractCamera,
+    τ,
+) = _launch_emission!(_emission_coordinates!, 4, coords, camera, τ, KA.get_backend(coords))
+
+Krang.emission_coordinates!(
+    coords::AbstractArray{<:Any,3},
+    camera::Krang.AbstractCamera,
+    τ,
+    backend::KA.Backend,
+) = _launch_emission!(_emission_coordinates!, 4, coords, camera, τ, backend)
+
+"""
+    emission_coordinates_fast_light!(coords, camera::AbstractCamera, τ[, backend])
+
+Fast-light counterpart of [`emission_coordinates!`](@ref): fills `coords[1:3, i, j]` with
+`(r, θ, ϕ)`. Needs only the fast-light cache, so it works off an `IntensityCamera`.
+"""
+Krang.emission_coordinates_fast_light!(
+    coords::AbstractArray{<:Any,3},
+    camera::Krang.AbstractCamera,
+    τ,
+) = _launch_emission!(
+    _emission_coordinates_fast_light!,
+    3,
+    coords,
+    camera,
+    τ,
+    KA.get_backend(coords),
+)
+
+Krang.emission_coordinates_fast_light!(
+    coords::AbstractArray{<:Any,3},
+    camera::Krang.AbstractCamera,
+    τ,
+    backend::KA.Backend,
+) = _launch_emission!(_emission_coordinates_fast_light!, 3, coords, camera, τ, backend)
 
 ##----------------------------------------------------------------------------------------
 # Rendering

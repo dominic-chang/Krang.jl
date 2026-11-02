@@ -218,6 +218,17 @@ struct IntensityCamera{S<:IntensityScreen} <: AbstractCamera
         screen = IntensityScreen(met, αmin, αmax, βmin, βmax, θo, res)
         new{typeof(screen)}(met, screen, (T(Inf), θo))
     end
+
+    @doc """
+        IntensityCamera(met::Kerr{T}, screen::IntensityScreen, θo) where {T}
+
+    Wrap an already-built screen, whose field arrays may live on a device. Defining an inner
+    constructor suppresses the default one, so this is the only way to attach a screen that was
+    not built by the constructor above -- e.g. one filled by the `KernelAbstractions` kernel.
+    """
+    function IntensityCamera(met::Kerr{T}, screen::IntensityScreen, θo) where {T}
+        new{typeof(screen)}(met, screen, (T(Inf), θo))
+    end
 end
 
 function η(pix::IntensityPixel)
