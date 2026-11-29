@@ -4,6 +4,12 @@ export translate, scale, rotate, MeshGeometry
     MeshGeometry(mesh::GeometryBasics.Mesh)
     
 Wrap a `GeometryBasics.Mesh` for ray tracing.
+
+Vertices are interpreted in quasi-Cartesian Kerr-Schild coordinates, in which surfaces of
+constant Boyer-Lindquist radius are oblate spheroids,
+``z^2/r^2 + (x^2+y^2)/(r^2+a^2) = 1``, rather than spheres. Close to the horizon this
+matters: a shape built from a spherical `(r, θ, ϕ)` embedding sits at the wrong radius.
+See [`boyer_lindquist_to_quasi_cartesian_kerr_schild_fast_light`](@ref).
 """
 struct MeshGeometry <: AbstractGeometry
     geometryBasicsMesh::GeometryBasics.Mesh
@@ -88,9 +94,8 @@ function _raytrace(
             didintersect, point = line_intersection(origin, line_point_2, v1, v2, v3)
             # Take νr and νθ from the first intersection 
             # TODO: Come up with a better way to handle this
-            rnew = sqrt(sum(point .^ 2))
-            θnew = acos(point[3] / rnew)
-            ϕnew = atan(point[2], point[1])
+            rnew, θnew, ϕnew =
+                quasi_cartesian_kerr_schild_to_boyer_lindquist_fast_light(metric, point...)
             intersections +=
                 didintersect ?
                 material(pixel, Intersection(0.0, rnew, θnew, ϕnew, νr, νθ)) : 0

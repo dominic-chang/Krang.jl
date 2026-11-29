@@ -27,21 +27,23 @@
     )
 
     @testset "Triangulated cone matches ConeGeometry" begin
-        "Constructs cone mesh with apex at the origin, out to r = rmax."
-        function cone_mesh(half_angle, rmax; nϕ = 64, nr = 8)
+        """
+        Constructs the Boyer-Lindquist cone θ = `half_angle` out to r = `rmax`, embedded in
+        quasi-Cartesian Kerr-Schild coordinates. Constant-r surfaces are oblate spheroids of
+        cylindrical radius √(r²+a²).
+        """
+        function cone_mesh(half_angle, rmax, a; nϕ = 64, nr = 8)
             sθ, cθ = sincos(half_angle)
-            pts = GeometryBasics.Point{3,Float64}[GeometryBasics.Point(0.0, 0.0, 0.0)]
-            for i = 1:nr, j = 1:nϕ
+            pts = GeometryBasics.Point{3,Float64}[]
+            for i = 0:nr, j = 1:nϕ
                 r = rmax * i / nr
+                ϖ = sqrt(r^2 + a^2)
                 ϕ = 2π * (j - 1) / nϕ
-                push!(pts, GeometryBasics.Point(r * sθ * cos(ϕ), r * sθ * sin(ϕ), r * cθ))
+                push!(pts, GeometryBasics.Point(ϖ * sθ * cos(ϕ), ϖ * sθ * sin(ϕ), r * cθ))
             end
-            idx(i, j) = 1 + (i - 1) * nϕ + mod1(j, nϕ)
+            idx(i, j) = i * nϕ + mod1(j, nϕ)
             faces = GeometryBasics.GLTriangleFace[]
-            for j = 1:nϕ # fan of triangles around the apex
-                push!(faces, GeometryBasics.GLTriangleFace(1, idx(1, j), idx(1, j + 1)))
-            end
-            for i = 1:(nr-1), j = 1:nϕ # quad bands, each split into two triangles
+            for i = 0:(nr-1), j = 1:nϕ # quad bands, each split into two triangles
                 push!(
                     faces,
                     GeometryBasics.GLTriangleFace(
@@ -77,7 +79,7 @@
         camera = Krang.SlowLightIntensityCamera(metric, θo, -ρmax, ρmax, -ρmax, ρmax, sze)
 
         # The mesh runs out to r = 12 for a little extra buffer
-        cone = MeshGeometry(cone_mesh(π / 4, 12.0))
+        cone = MeshGeometry(cone_mesh(π / 4, 12.0, metric.spin))
         from_mesh =
             raytrace(camera, Krang.Mesh(cone, ConeHitMaterial((0, 1, 2, 3))), res = 400)
         from_cone = raytrace(

@@ -202,16 +202,24 @@ end
 
 """    
     Transforms from Boyer-Lindquist to Kerr-Schild coordinates
+
+The Cartesian Kerr-Schild coordinates are
+``x = (r\\cos\\tilde\\phi + a\\sin\\tilde\\phi)\\sin\\theta``,
+``y = (r\\sin\\tilde\\phi - a\\cos\\tilde\\phi)\\sin\\theta``,
+``z = r\\cos\\theta``, which [`ϕ_kerr_schild`](@ref) rewrites as a rotation by
+``\\arctan(a/r)`` about the spin axis. 
 """
 function boyer_lindquist_to_quasi_cartesian_kerr_schild(metric::Kerr, tBL, rBL, θBL, ϕBL)
+    a = metric.spin
     t = t_kerr_schild(metric, tBL, rBL)
     r = rBL
     θ = θBL
     ϕ = ϕ_kerr_schild(metric, rBL, ϕBL)
+    ϖ = sqrt(r * r + a * a)
     sθ = sin(θ)
     sϕ = sin(ϕ)
     cϕ = cos(ϕ)
-    return (t, sθ * (r * cϕ), sθ * (r * sϕ), r * cos(θ))
+    return (t, ϖ * (sθ * cϕ), ϖ * (sθ * sϕ), r * cos(θ))
 end
 
 """    
@@ -227,9 +235,29 @@ function boyer_lindquist_to_quasi_cartesian_kerr_schild_fast_light(
     r = rBL
     θ = θBL
     ϕ = ϕ_kerr_schild(metric, rBL, ϕBL)
+    ϖ = sqrt(r * r + a * a)
     sθ = sin(θ)
     sϕ = sin(ϕ)
     cϕ = cos(ϕ)
 
-    return r .* (sθ * cϕ, sθ * sϕ, cos(θ))
+    return (ϖ * (sθ * cϕ), ϖ * (sθ * sϕ), r * cos(θ))
+end
+
+"""    
+    Transforms from quasi-Cartesian Kerr-Schild back to Boyer-Lindquist coordinates ignoring time
+
+Inverts [`boyer_lindquist_to_quasi_cartesian_kerr_schild_fast_light`](@ref).
+"""
+@inline function quasi_cartesian_kerr_schild_to_boyer_lindquist_fast_light(
+    metric::Kerr{T},
+    x,
+    y,
+    z,
+) where {T}
+    a = metric.spin
+    temp = x * x + y * y + z * z - a * a
+    r = sqrt((temp + sqrt(temp * temp + 4 * a * a * z * z)) / 2)
+    θ = acos(clamp(z / (r + eps(T)), -one(T), one(T)))
+    ϕ = ϕ_BL(metric, r, atan(y, x))
+    return (r, θ, ϕ)
 end

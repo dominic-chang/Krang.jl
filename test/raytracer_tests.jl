@@ -78,11 +78,14 @@
 
         struct Cone{T} <: Krang.AbstractLevelSetGeometry{T}
             θo::T
+            spin::T
         end
 
         function (cone::Cone)(x, y, z)
-            r = hypot(x, y, z)
-            return z / r - cos(cone.θo)
+            a = cone.spin
+            R2 = x^2 + y^2 + z^2
+            r2 = (R2 - a^2 + sqrt((R2 - a^2)^2 + 4 * a^2 * z^2)) / 2
+            return z / sqrt(r2) - cos(cone.θo)
         end
         struct XMaterial{N} <: Krang.AbstractMaterial
             subimgs::NTuple{N,Int}
@@ -93,8 +96,8 @@
             return horizon(pix.metric) < rs < 10.0
         end
 
-        # The level set z/r = cos(π/4) is the same surface as ConeGeometry(π/4)
-        mesh1 = Krang.Mesh(Cone(π / 4), XMaterial((0, 1, 2, 3)))
+        # This level set is the same surface as ConeGeometry(π/4)
+        mesh1 = Krang.Mesh(Cone(π / 4, metric.spin), XMaterial((0, 1, 2, 3)))
         intersections1 = raytrace(camera, mesh1, res = 500)
 
         mesh2 = Krang.Mesh(Krang.ConeGeometry(π / 4), XMaterial((0, 1, 2, 3)))
