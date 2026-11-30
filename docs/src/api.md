@@ -10,7 +10,10 @@ Krang.emission_radius
 Krang.emission_inclination
 Krang.emission_coordinates_fast_light
 Krang.emission_coordinates
+Krang.emission_coordinates!
+Krang.emission_coordinates_fast_light!
 Krang.mino_time
+Krang.render!
 ```
 
 ### Metric Functions
@@ -53,6 +56,7 @@ Krang.α
 Krang.β
 Krang.αboundary
 Krang.βboundary
+Krang._signβ
 ```
 
 ### Local Frame transformations
@@ -159,6 +163,9 @@ Krang.radial_inf_integrals_case2
 Krang.It_inf 
 Krang.boyer_lindquist_to_quasi_cartesian_kerr_schild
 Krang.boyer_lindquist_to_quasi_cartesian_kerr_schild_fast_light 
+Krang.quasi_cartesian_kerr_schild_to_boyer_lindquist_fast_light
+Krang.ϕ_kerr_schild
+Krang.ϕ_BL
 Krang.S1
 Krang.S2
 Krang.regularizedS1

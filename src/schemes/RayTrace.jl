@@ -161,6 +161,18 @@ function t_kerr_schild(metric::Kerr{T}, tBL, rBL) where {T}
     return tBL + term1 + term2
 end
 
+"""
+    ϕ_kerr_schild(metric::Kerr, rBL, ϕBL)
+
+Azimuth of the quasi-Cartesian Kerr-Schild coordinates, given a Boyer-Lindquist radius and
+azimuth. This is the Kerr-Schild azimuth ``\\tilde\\phi = \\phi_{BL} + \\int a\\,dr/\\Delta``,
+rotated by ``-\\arctan(a/r)`` so that
+[`boyer_lindquist_to_quasi_cartesian_kerr_schild`](@ref) can write the transverse
+coordinates as ``\\varpi\\sin\\theta(\\cos\\phi, \\sin\\phi)``. The constant of
+integration is fixed so that ``\\phi \\to \\phi_{BL}`` as ``r \\to \\infty``.
+
+See also [`ϕ_BL`](@ref), which inverts this.
+"""
 function ϕ_kerr_schild(metric::Kerr{T}, rBL, ϕBL) where {T}
     a = metric.spin
     temp = sqrt(1 - a^2)
@@ -180,6 +192,12 @@ function ϕ_kerr_schild(metric::Kerr{T}, rBL, ϕBL) where {T}
     return ans
 end
 
+"""
+    ϕ_BL(metric::Kerr, rKS, ϕKS)
+
+Boyer-Lindquist azimuth, given a Boyer-Lindquist radius and the quasi-Cartesian Kerr-Schild
+azimuth. Inverse of [`ϕ_kerr_schild`](@ref).
+"""
 function ϕ_BL(metric::Kerr{T}, rKS, ϕKS) where {T}
     a = metric.spin
     temp = sqrt(1 - a^2)
